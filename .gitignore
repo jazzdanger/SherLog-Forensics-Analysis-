@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+
+.ipynb_checkpoints/
+*.egg-info/
+.DS_Store
+
+# Local custody ledger DB — generated at runtime, not source
+data/custody_ledger.db

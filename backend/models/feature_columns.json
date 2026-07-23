@@ -1,0 +1,20 @@
+[
+  "Hour",
+  "Login_Attempts",
+  "File_Size",
+  "Is_Off_Hours",
+  "Is_Weekend",
+  "Is_High_Login_Attempts",
+  "Is_Failed_Action",
+  "Is_Sensitive_Resource",
+  "Activity_File_Access",
+  "Activity_File_Deletion",
+  "Activity_File_Modification",
+  "Activity_Login",
+  "Activity_Network_Traffic",
+  "Activity_Remote_Login",
+  "Activity_USB_Insert",
+  "User_Prior_Event_Count",
+  "User_Prior_Suspicious_Count",
+  "User_Prior_Suspicious_Rate"
+]
