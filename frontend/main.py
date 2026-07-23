@@ -1,8 +1,6 @@
 """
-ForensiChain AI - Digital Evidence Chain of Custody Dashboard
-
-Streamlit frontend over the cybercrime forensic activity log dataset.
-Run with: streamlit run frontend/main.py
+SherLog - Premium Forensic Dashboard
+Permanent Sidebar - No Toggle
 """
 
 import json
@@ -22,36 +20,447 @@ from backend.custody_ledger import (
     verify_and_log_access,
 )
 
+# ==================== PATHS ====================
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "processed" / "cybercrime_forensic_dataset_clean.csv"
 
+# ==================== COLORS ====================
 RISK_TIER_COLORS = {
-    "Low": "#0ca30c",
-    "Medium": "#eda100",
-    "High": "#eb6834",
-    "Critical": "#d03b3b",
+    "Low": "#00d2ff",
+    "Medium": "#ff9a56",
+    "High": "#ff6b6b",
+    "Critical": "#ff0055",
 }
-LABEL_COLORS = {"Normal": "#2a78d6", "Suspicious": "#e34948"}
+LABEL_COLORS = {"Normal": "#00d2ff", "Suspicious": "#ff0055"}
 
+# ==================== PAGE CONFIG ====================
 st.set_page_config(
-    page_title="ForensiChain AI",
-    page_icon=":lock:",
+    page_title="SherLog",
+    page_icon="⚡",
     layout="wide",
+    initial_sidebar_state="expanded",  # Start expanded
 )
 
+# ==================== CUSTOM CSS ====================
+st.markdown("""
+<style>
+    /* ===== PERMANENT SIDEBAR - NO TOGGLE ===== */
+    
+    /* 1. REMOVE THE TOGGLE BUTTON COMPLETELY */
+    button[kind="header"] {
+        display: none !important;
+    }
+    
+    /* 2. REMOVE COLLAPSE ARROW */
+    .st-emotion-cache-1cypcdb {
+        display: none !important;
+    }
+    
+    /* 3. SIDEBAR - ALWAYS VISIBLE */
+    section[data-testid="stSidebar"] {
+        display: flex !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+        min-width: 320px !important;
+        width: 320px !important;
+        transform: none !important;
+        margin-left: 0 !important;
+        background: rgba(11, 14, 23, 0.98) !important;
+        backdrop-filter: blur(20px);
+        border-right: 1px solid rgba(255,255,255,0.05) !important;
+        position: relative !important;
+        flex-shrink: 0 !important;
+    }
+    
+    /* 4. PREVENT ANY COLLAPSE ANIMATION */
+    .st-emotion-cache-16idsys {
+        transform: none !important;
+        transition: none !important;
+    }
+    
+    /* 5. MAIN CONTENT - STAY BESIDE SIDEBAR */
+    .main > div {
+        padding-left: 1rem !important;
+        margin-left: 0 !important;
+        max-width: 100% !important;
+    }
+    
+    /* 6. ENSURE SIDEBAR CONTENT IS VISIBLE */
+    .st-emotion-cache-1d391kg {
+        display: block !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+    }
+    
+    /* ===== GLOBAL ===== */
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+    
+    * {
+        font-family: 'Inter', sans-serif;
+    }
+    
+    .stApp {
+        background: #0b0e17;
+        background-image: 
+            radial-gradient(ellipse at 10% 20%, rgba(0, 210, 255, 0.03) 0%, transparent 50%),
+            radial-gradient(ellipse at 90% 80%, rgba(255, 0, 85, 0.03) 0%, transparent 50%);
+    }
+    
+    /* Hide default elements */
+    #MainMenu {visibility: hidden;}
+    footer {visibility: hidden;}
+    header {visibility: hidden;}
+    
+    /* ===== SIDEBAR STYLES ===== */
+    .sidebar-logo {
+        text-align: center;
+        padding: 1.5rem 0 2rem 0;
+        border-bottom: 1px solid rgba(255,255,255,0.05);
+        margin-bottom: 1.5rem;
+    }
+    
+    .sidebar-logo .icon {
+        font-size: 2.5rem;
+        display: block;
+        margin-bottom: 0.5rem;
+    }
+    
+    .sidebar-logo .title {
+        font-size: 1.4rem;
+        font-weight: 700;
+        color: #ffffff;
+        letter-spacing: -0.02em;
+    }
+    
+    .sidebar-logo .subtitle {
+        font-size: 0.7rem;
+        color: rgba(255,255,255,0.3);
+        letter-spacing: 0.15em;
+        text-transform: uppercase;
+        margin-top: 0.25rem;
+    }
+    
+    .sidebar-stats {
+        background: rgba(255,255,255,0.03);
+        border: 1px solid rgba(255,255,255,0.06);
+        border-radius: 12px;
+        padding: 1rem;
+        text-align: center;
+        margin-top: 1rem;
+    }
+    
+    .sidebar-stats .number {
+        font-size: 2rem;
+        font-weight: 700;
+        color: #ffffff;
+        line-height: 1.2;
+    }
+    
+    .sidebar-stats .label {
+        font-size: 0.7rem;
+        color: rgba(255,255,255,0.3);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+    }
+    
+    .sidebar-stats .total {
+        font-size: 0.7rem;
+        color: rgba(255,255,255,0.2);
+        margin-top: 0.25rem;
+    }
+    
+    /* ===== HEADERS ===== */
+    .main-header {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 0.25rem;
+    }
+    
+    .main-header .title {
+        font-size: 2rem;
+        font-weight: 800;
+        background: linear-gradient(135deg, #00d2ff 0%, #3a7bd5 50%, #ff0055 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+    }
+    
+    .main-header .badge {
+        background: rgba(255,0,85,0.15);
+        color: #ff0055;
+        font-size: 0.65rem;
+        font-weight: 600;
+        padding: 0.2rem 0.6rem;
+        border-radius: 20px;
+        border: 1px solid rgba(255,0,85,0.2);
+        letter-spacing: 0.05em;
+    }
+    
+    .main-subtitle {
+        color: rgba(255,255,255,0.3);
+        font-size: 0.9rem;
+        margin-bottom: 2rem;
+    }
+    
+    /* ===== METRIC CARDS ===== */
+    div[data-testid="column"] {
+        background: rgba(255,255,255,0.03);
+        border: 1px solid rgba(255,255,255,0.06);
+        border-radius: 16px;
+        padding: 1.25rem 1.5rem;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    
+    div[data-testid="column"]:hover {
+        transform: translateY(-4px);
+        border-color: rgba(255,255,255,0.1);
+        background: rgba(255,255,255,0.05);
+        box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    }
+    
+    /* ===== TABS ===== */
+    .stTabs [data-baseweb="tab-list"] {
+        gap: 0.25rem;
+        background: rgba(255,255,255,0.02);
+        border-radius: 12px;
+        border: 1px solid rgba(255,255,255,0.05);
+        padding: 0.35rem;
+        margin-bottom: 2rem;
+    }
+    
+    .stTabs [data-baseweb="tab"] {
+        border-radius: 8px !important;
+        padding: 0.5rem 1.25rem !important;
+        background: transparent !important;
+        color: rgba(255,255,255,0.4) !important;
+        font-weight: 500 !important;
+        font-size: 0.85rem !important;
+        transition: all 0.3s ease !important;
+    }
+    
+    .stTabs [data-baseweb="tab"]:hover {
+        background: rgba(255,255,255,0.05) !important;
+        color: rgba(255,255,255,0.8) !important;
+    }
+    
+    .stTabs [aria-selected="true"] {
+        background: linear-gradient(135deg, rgba(0, 210, 255, 0.15), rgba(255, 0, 85, 0.15)) !important;
+        color: #ffffff !important;
+        border: 1px solid rgba(255,255,255,0.08) !important;
+    }
+    
+    /* ===== DATA FRAME ===== */
+    .stDataFrame {
+        background: rgba(255,255,255,0.02) !important;
+        border-radius: 12px !important;
+        border: 1px solid rgba(255,255,255,0.05) !important;
+        overflow: hidden !important;
+    }
+    
+    .stDataFrame thead tr th {
+        background: rgba(255,255,255,0.03) !important;
+        color: rgba(255,255,255,0.6) !important;
+        font-weight: 600 !important;
+        padding: 0.75rem 1rem !important;
+        border-bottom: 1px solid rgba(255,255,255,0.05) !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+    }
+    
+    .stDataFrame tbody tr {
+        border-bottom: 1px solid rgba(255,255,255,0.02) !important;
+    }
+    
+    .stDataFrame tbody tr:hover {
+        background: rgba(255,255,255,0.03) !important;
+    }
+    
+    .stDataFrame tbody td {
+        color: rgba(255,255,255,0.7) !important;
+        padding: 0.6rem 1rem !important;
+        font-size: 0.85rem !important;
+    }
+    
+    /* ===== BUTTONS ===== */
+    .stButton button {
+        background: linear-gradient(135deg, rgba(0, 210, 255, 0.15), rgba(255, 0, 85, 0.15)) !important;
+        color: #ffffff !important;
+        border: 1px solid rgba(255,255,255,0.08) !important;
+        border-radius: 10px !important;
+        padding: 0.5rem 1.5rem !important;
+        font-weight: 500 !important;
+        font-size: 0.85rem !important;
+        transition: all 0.3s ease !important;
+    }
+    
+    .stButton button:hover {
+        transform: translateY(-2px);
+        border-color: rgba(0, 210, 255, 0.3) !important;
+        box-shadow: 0 8px 30px rgba(0, 210, 255, 0.15) !important;
+        background: linear-gradient(135deg, rgba(0, 210, 255, 0.2), rgba(255, 0, 85, 0.2)) !important;
+    }
+    
+    .stDownloadButton button {
+        background: linear-gradient(135deg, rgba(0, 210, 255, 0.1), rgba(0, 210, 255, 0.05)) !important;
+        border-color: rgba(0, 210, 255, 0.15) !important;
+    }
+    
+    .stDownloadButton button:hover {
+        border-color: rgba(0, 210, 255, 0.3) !important;
+        box-shadow: 0 8px 30px rgba(0, 210, 255, 0.1) !important;
+    }
+    
+    /* ===== FORM ELEMENTS ===== */
+    .stSelectbox div[data-baseweb="select"] {
+        background: rgba(255,255,255,0.03) !important;
+        border-radius: 10px !important;
+        border: 1px solid rgba(255,255,255,0.06) !important;
+    }
+    
+    .stSelectbox div[data-baseweb="select"]:hover {
+        border-color: rgba(255,255,255,0.12) !important;
+    }
+    
+    .stMultiSelect div[data-baseweb="select"] {
+        background: rgba(255,255,255,0.03) !important;
+        border-radius: 10px !important;
+        border: 1px solid rgba(255,255,255,0.06) !important;
+    }
+    
+    .stTextInput input {
+        background: rgba(255,255,255,0.03) !important;
+        border-radius: 10px !important;
+        border: 1px solid rgba(255,255,255,0.06) !important;
+        color: #ffffff !important;
+        padding: 0.6rem 1rem !important;
+    }
+    
+    .stTextInput input:focus {
+        border-color: rgba(0, 210, 255, 0.3) !important;
+        box-shadow: 0 0 0 3px rgba(0, 210, 255, 0.05) !important;
+    }
+    
+    .stTextInput input::placeholder {
+        color: rgba(255,255,255,0.2) !important;
+    }
+    
+    /* ===== FILE UPLOADER ===== */
+    .stFileUploader {
+        background: rgba(255,255,255,0.02) !important;
+        border: 2px dashed rgba(255,255,255,0.06) !important;
+        border-radius: 12px !important;
+        padding: 2.5rem !important;
+        transition: all 0.3s ease !important;
+    }
+    
+    .stFileUploader:hover {
+        border-color: rgba(0, 210, 255, 0.2) !important;
+        background: rgba(255,255,255,0.04) !important;
+    }
+    
+    /* ===== ALERTS ===== */
+    .stAlert {
+        border-radius: 12px !important;
+        border: 1px solid !important;
+        backdrop-filter: blur(10px) !important;
+    }
+    
+    .stInfo {
+        background: rgba(0, 210, 255, 0.05) !important;
+        border-color: rgba(0, 210, 255, 0.1) !important;
+        color: rgba(255,255,255,0.7) !important;
+    }
+    
+    .stSuccess {
+        background: rgba(0, 210, 255, 0.05) !important;
+        border-color: rgba(0, 210, 255, 0.1) !important;
+        color: rgba(255,255,255,0.7) !important;
+    }
+    
+    .stWarning {
+        background: rgba(255, 154, 86, 0.05) !important;
+        border-color: rgba(255, 154, 86, 0.1) !important;
+        color: rgba(255,255,255,0.7) !important;
+    }
+    
+    .stError {
+        background: rgba(255, 0, 85, 0.05) !important;
+        border-color: rgba(255, 0, 85, 0.1) !important;
+        color: rgba(255,255,255,0.7) !important;
+    }
+    
+    /* ===== SUBHEADERS ===== */
+    .stSubheader {
+        color: #ffffff !important;
+        font-weight: 600 !important;
+        font-size: 1.1rem !important;
+        letter-spacing: -0.02em !important;
+        margin-bottom: 1rem !important;
+    }
+    
+    /* ===== CAPTIONS ===== */
+    .stCaption {
+        color: rgba(255,255,255,0.3) !important;
+        font-size: 0.8rem !important;
+    }
+    
+    /* ===== DIVIDER ===== */
+    hr {
+        border: none !important;
+        height: 1px !important;
+        background: linear-gradient(90deg, transparent, rgba(255,255,255,0.05), transparent) !important;
+        margin: 2rem 0 !important;
+    }
+    
+    /* ===== CODE ===== */
+    .stCodeBlock {
+        background: rgba(255,255,255,0.03) !important;
+        border-radius: 10px !important;
+        border: 1px solid rgba(255,255,255,0.05) !important;
+        color: rgba(255,255,255,0.6) !important;
+    }
+    
+    /* ===== CHECKBOX ===== */
+    .stCheckbox label {
+        color: rgba(255,255,255,0.6) !important;
+    }
+    
+    /* ===== DATE INPUT ===== */
+    .stDateInput input {
+        background: rgba(255,255,255,0.03) !important;
+        border-radius: 10px !important;
+        border: 1px solid rgba(255,255,255,0.06) !important;
+        color: #ffffff !important;
+    }
+</style>
+""", unsafe_allow_html=True)
 
+# ==================== DATA LOADING ====================
 @st.cache_data
 def load_data() -> pd.DataFrame:
     df = pd.read_csv(DATA_PATH, parse_dates=["Timestamp"])
     df["Date"] = pd.to_datetime(df["Date"])
     return score_events(df)
 
-
+# ==================== SIDEBAR ====================
 def render_sidebar_filters(df: pd.DataFrame) -> pd.DataFrame:
-    st.sidebar.header("Filters")
-
+    st.sidebar.markdown("""
+    <div class="sidebar-logo">
+        <span class="icon">⚡</span>
+        <div class="title">SherLog</div>
+        <div class="subtitle">Forensic Intelligence</div>
+    </div>
+    """, unsafe_allow_html=True)
+    
+    st.sidebar.markdown("###")
+    
     date_min, date_max = df["Date"].min().date(), df["Date"].max().date()
     date_range = st.sidebar.date_input(
-        "Date range", value=(date_min, date_max), min_value=date_min, max_value=date_max,
+        "📅 Date Range",
+        value=(date_min, date_max),
+        min_value=date_min,
+        max_value=date_max,
     )
     if isinstance(date_range, tuple) and len(date_range) == 2:
         start, end = date_range
@@ -59,15 +468,31 @@ def render_sidebar_filters(df: pd.DataFrame) -> pd.DataFrame:
         start, end = date_min, date_max
 
     activity_options = sorted(df["Activity_Type"].unique())
-    activities = st.sidebar.multiselect("Activity type", activity_options, default=activity_options)
+    activities = st.sidebar.multiselect(
+        "🔄 Activity",
+        activity_options,
+        default=activity_options,
+    )
 
     label_options = sorted(df["Label"].unique())
-    labels = st.sidebar.multiselect("Label", label_options, default=label_options)
+    labels = st.sidebar.multiselect(
+        "🏷️ Label",
+        label_options,
+        default=label_options,
+    )
 
     tier_options = ["Low", "Medium", "High", "Critical"]
-    tiers = st.sidebar.multiselect("Risk tier", tier_options, default=tier_options)
+    tiers = st.sidebar.multiselect(
+        "⚠️ Risk Tier",
+        tier_options,
+        default=tier_options,
+    )
 
-    user_search = st.sidebar.text_input("Filter by User ID (exact)", value="")
+    user_search = st.sidebar.text_input(
+        "🔍 User ID",
+        value="",
+        placeholder="Enter numeric ID...",
+    )
 
     mask = (
         (df["Date"].dt.date >= start)
@@ -77,67 +502,192 @@ def render_sidebar_filters(df: pd.DataFrame) -> pd.DataFrame:
         & (df["Risk_Tier"].isin(tiers))
     )
     filtered = df[mask]
+    
     if user_search.strip():
         try:
             uid = int(user_search.strip())
             filtered = filtered[filtered["User_ID"] == uid]
         except ValueError:
-            st.sidebar.warning("User ID must be numeric.")
+            st.sidebar.warning("⚠️ Please enter a valid numeric ID.")
 
-    st.sidebar.caption(f"{len(filtered):,} of {len(df):,} events match filters")
+    st.sidebar.markdown("---")
+    
+    st.sidebar.markdown(f"""
+    <div class="sidebar-stats">
+        <div class="number">{len(filtered):,}</div>
+        <div class="label">Matching Events</div>
+        <div class="total">of {len(df):,} total</div>
+    </div>
+    """, unsafe_allow_html=True)
+    
     return filtered
 
+# ==================== QUICK SEARCH ====================
+# ==================== MAIN PAGE SEARCH ====================
+def render_main_search(df: pd.DataFrame) -> pd.DataFrame:
+    """Search bar on main page with results display"""
+    
+    st.markdown("### 🔍 Search Evidence")
+    st.caption("Search across all event data - User IDs, IP addresses, activities, resources, and more")
+    
+    # Search bar in a nice container
+    with st.container():
+        col1, col2 = st.columns([5, 1])
+        
+        with col1:
+            search_term = st.text_input(
+                "🔎",
+                placeholder="Search by: User ID, IP Address, Activity Type, Resource, Action...",
+                key="main_search",
+                label_visibility="collapsed",
+            )
+    
+    # If search term exists, filter data
+    if search_term and len(search_term.strip()) > 0:
+        search_term = search_term.strip()
+        
+        # Search across multiple columns
+        mask = (
+            df['User_ID'].astype(str).str.contains(search_term, case=False, na=False) |
+            df['IP_Address'].astype(str).str.contains(search_term, case=False, na=False) |
+            df['Resource_Accessed'].astype(str).str.contains(search_term, case=False, na=False) |
+            df['Activity_Type'].astype(str).str.contains(search_term, case=False, na=False) |
+            df['Action'].astype(str).str.contains(search_term, case=False, na=False) |
+            df['Anomaly_Type'].astype(str).str.contains(search_term, case=False, na=False) |
+            df['Risk_Tier'].astype(str).str.contains(search_term, case=False, na=False) |
+            df['Label'].astype(str).str.contains(search_term, case=False, na=False)
+        )
+        filtered = df[mask]
+        
+        # Show search results summary
+        st.markdown("---")
+        
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            st.metric("📊 Matching Events", len(filtered))
+        with col2:
+            if len(filtered) > 0:
+                unique_users = filtered['User_ID'].nunique()
+                st.metric("👤 Unique Users", unique_users)
+        with col3:
+            if len(filtered) > 0:
+                suspicious = len(filtered[filtered['Label'] == 'Suspicious'])
+                st.metric("🚨 Suspicious Events", suspicious)
+        
+        # Show results table if found
+        if len(filtered) > 0:
+            st.markdown("---")
+            st.markdown(f"#### 📋 Results ({len(filtered):,} events)")
+            st.dataframe(
+                filtered[['Timestamp', 'User_ID', 'IP_Address', 'Activity_Type', 
+                         'Action', 'Risk_Score', 'Risk_Tier', 'Label']],
+                use_container_width=True,
+                height=400
+            )
+            
+            # Download results
+            csv = filtered.to_csv(index=False).encode('utf-8')
+            st.download_button(
+                "⬇️ Download Search Results (CSV)",
+                data=csv,
+                file_name=f"search_results_{search_term}.csv",
+                mime="text/csv",
+            )
+        else:
+            st.warning(f"❌ No results found for '{search_term}'")
+        
+        return filtered
+    
+    
+    return df
 
+
+# ==================== OVERVIEW ====================
 def render_overview(df: pd.DataFrame) -> None:
-    st.subheader("Evidence Log Overview")
+    st.markdown("### 📊 Dashboard Overview")
+    
     total = len(df)
     suspicious = int((df["Label"] == "Suspicious").sum())
     suspicious_pct = round(suspicious / total * 100, 1) if total else 0.0
     critical = int((df["Risk_Tier"] == "Critical").sum())
     unique_users = df["User_ID"].nunique()
 
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Total events", f"{total:,}")
-    c2.metric("Suspicious events", f"{suspicious:,}", f"{suspicious_pct}% of total")
-    c3.metric("Critical risk events", f"{critical:,}")
-    c4.metric("Distinct users", f"{unique_users:,}")
-
+    col1, col2, col3, col4 = st.columns(4)
+    col1.metric("Total Events", f"{total:,}")
+    col2.metric("Suspicious", f"{suspicious:,}", f"{suspicious_pct}%")
+    col3.metric("Critical Risk", f"{critical:,}")
+    col4.metric("Unique Users", f"{unique_users:,}")
 
 def render_charts(df: pd.DataFrame) -> None:
-    left, right = st.columns(2)
+    col1, col2 = st.columns(2)
 
-    with left:
+    with col1:
         label_counts = df["Label"].value_counts().reset_index()
         label_counts.columns = ["Label", "Count"]
         fig = px.bar(
-            label_counts, x="Label", y="Count", color="Label",
-            color_discrete_map=LABEL_COLORS, title="Normal vs. Suspicious",
+            label_counts,
+            x="Label",
+            y="Count",
+            color="Label",
+            color_discrete_map=LABEL_COLORS,
+            title="Normal vs. Suspicious",
+            template="plotly_dark",
         )
-        fig.update_layout(showlegend=False)
+        fig.update_layout(
+            showlegend=False,
+            plot_bgcolor="rgba(255,255,255,0.02)",
+            paper_bgcolor="rgba(255,255,255,0)",
+            font=dict(color="rgba(255,255,255,0.6)"),
+            height=350,
+        )
         st.plotly_chart(fig, use_container_width=True)
 
-    with right:
+    with col2:
         tier_counts = df["Risk_Tier"].value_counts().reindex(
             ["Low", "Medium", "High", "Critical"]
         ).fillna(0).reset_index()
         tier_counts.columns = ["Risk_Tier", "Count"]
         fig = px.bar(
-            tier_counts, x="Risk_Tier", y="Count", color="Risk_Tier",
-            color_discrete_map=RISK_TIER_COLORS, title="Events by Risk Tier",
+            tier_counts,
+            x="Risk_Tier",
+            y="Count",
+            color="Risk_Tier",
+            color_discrete_map=RISK_TIER_COLORS,
+            title="Events by Risk Tier",
+            template="plotly_dark",
         )
-        fig.update_layout(showlegend=False)
+        fig.update_layout(
+            showlegend=False,
+            plot_bgcolor="rgba(255,255,255,0.02)",
+            paper_bgcolor="rgba(255,255,255,0)",
+            font=dict(color="rgba(255,255,255,0.6)"),
+            height=350,
+        )
         st.plotly_chart(fig, use_container_width=True)
 
-    left2, right2 = st.columns(2)
+    col3, col4 = st.columns(2)
 
-    with left2:
+    with col3:
         hourly = df.groupby("Hour").size().reindex(range(24), fill_value=0).reset_index()
         hourly.columns = ["Hour", "Count"]
-        fig = px.line(hourly, x="Hour", y="Count", markers=True, title="Event Volume by Hour")
-        fig.update_traces(line_color="#2a78d6")
+        fig = px.line(
+            hourly,
+            x="Hour",
+            y="Count",
+            markers=True,
+            title="Event Volume by Hour",
+            template="plotly_dark",
+        )
+        fig.update_traces(line_color="#00d2ff", marker_color="#00d2ff")
+        fig.update_layout(
+            plot_bgcolor="rgba(255,255,255,0.02)",
+            paper_bgcolor="rgba(255,255,255,0)",
+            font=dict(color="rgba(255,255,255,0.6)"),
+            height=350,
+        )
         st.plotly_chart(fig, use_container_width=True)
 
-    with right2:
+    with col4:
         activity_rate = (
             df.groupby("Activity_Type")["Label"]
             .apply(lambda s: (s == "Suspicious").mean() * 100 if len(s) else 0)
@@ -146,33 +696,46 @@ def render_charts(df: pd.DataFrame) -> None:
         )
         activity_rate.columns = ["Activity_Type", "Suspicious_Rate"]
         fig = px.bar(
-            activity_rate, x="Suspicious_Rate", y="Activity_Type", orientation="h",
-            title="Suspicious Rate by Activity Type", color_discrete_sequence=["#4a3aa7"],
+            activity_rate,
+            x="Suspicious_Rate",
+            y="Activity_Type",
+            orientation="h",
+            title="Suspicious Rate by Activity",
+            color_discrete_sequence=["#ff0055"],
+            template="plotly_dark",
+        )
+        fig.update_layout(
+            plot_bgcolor="rgba(255,255,255,0.02)",
+            paper_bgcolor="rgba(255,255,255,0)",
+            font=dict(color="rgba(255,255,255,0.6)"),
+            height=350,
+            xaxis_title="Suspicious Rate (%)",
         )
         st.plotly_chart(fig, use_container_width=True)
 
-
+# ==================== RISK LEADERBOARD ====================
 def render_risk_leaderboard(df: pd.DataFrame) -> None:
-    st.subheader("User Risk Leaderboard")
-    st.caption("Per-user aggregate risk, computed live from filtered events.")
+    st.markdown("### 🏆 User Risk Leaderboard")
+    st.caption("Per-user aggregate risk scores based on filtered events.")
+    
     if df.empty:
         st.info("No events match the current filters.")
         return
+    
     summary = user_risk_summary(df)
     st.dataframe(
         summary.head(25).style.background_gradient(
             subset=["Avg_Risk_Score"], cmap="Reds"
         ),
         use_container_width=True,
+        height=400,
     )
 
-
+# ==================== CHAIN OF CUSTODY ====================
 def render_chain_of_custody(df: pd.DataFrame) -> None:
-    st.subheader("Chain of Custody — Evidence Event Log")
-    st.caption(
-        "Each row represents one logged access/interaction with digital evidence, "
-        "ordered chronologically, with an AI-computed risk score."
-    )
+    st.markdown("### 📜 Chain of Custody")
+    st.caption("Chronological record of evidence access with risk scores.")
+    
     if df.empty:
         st.info("No events match the current filters.")
         return
@@ -189,60 +752,72 @@ def render_chain_of_custody(df: pd.DataFrame) -> None:
 
     csv = df[display_cols].to_csv(index=False).encode("utf-8")
     st.download_button(
-        "Download filtered log as CSV (forensic report)",
+        "⬇️ Download Report (CSV)",
         data=csv,
-        file_name="forensichain_evidence_log.csv",
+        file_name="sherlog_evidence_log.csv",
         mime="text/csv",
     )
 
-
+# ==================== INVESTIGATE USER ====================
 def render_event_lookup(df: pd.DataFrame) -> None:
-    st.subheader("Single-User Investigation View")
+    st.markdown("### 🔎 Investigate User")
+    
     users = sorted(df["User_ID"].unique())
     if not users:
         st.info("No users match the current filters.")
         return
+    
     selected_user = st.selectbox("Select User ID", users)
     user_events = df[df["User_ID"] == selected_user].sort_values("Timestamp")
 
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Total events", len(user_events))
-    c2.metric("Suspicious events", int((user_events["Label"] == "Suspicious").sum()))
-    c3.metric("Avg risk score", round(user_events["Risk_Score"].mean(), 1))
+    col1, col2, col3 = st.columns(3)
+    col1.metric("Total Events", len(user_events))
+    col2.metric("Suspicious", int((user_events["Label"] == "Suspicious").sum()))
+    col3.metric("Avg Risk Score", round(user_events["Risk_Score"].mean(), 1))
 
     fig = px.scatter(
-        user_events, x="Timestamp", y="Risk_Score", color="Risk_Tier",
-        color_discrete_map=RISK_TIER_COLORS, hover_data=["Activity_Type", "Resource_Accessed"],
-        title=f"Risk score timeline — User {selected_user}",
+        user_events,
+        x="Timestamp",
+        y="Risk_Score",
+        color="Risk_Tier",
+        color_discrete_map=RISK_TIER_COLORS,
+        hover_data=["Activity_Type", "Resource_Accessed"],
+        title=f"Risk Timeline — User {selected_user}",
+        template="plotly_dark",
+    )
+    fig.update_layout(
+        plot_bgcolor="rgba(255,255,255,0.02)",
+        paper_bgcolor="rgba(255,255,255,0)",
+        font=dict(color="rgba(255,255,255,0.6)"),
+        height=400,
     )
     st.plotly_chart(fig, use_container_width=True)
 
     st.dataframe(
-        user_events[["Timestamp", "Activity_Type", "Action", "Resource_Accessed",
-                      "Anomaly_Type", "Label", "Risk_Score", "Risk_Tier"]],
+        user_events[[
+            "Timestamp", "Activity_Type", "Action", "Resource_Accessed",
+            "Anomaly_Type", "Label", "Risk_Score", "Risk_Tier"
+        ]],
         use_container_width=True,
+        height=300,
     )
 
-
+# ==================== EVIDENCE LEDGER ====================
 def render_evidence_ledger() -> None:
-    st.subheader("Evidence Registration & Integrity Verification")
-    st.caption(
-        "Upload a file to register it as evidence. A SHA-256 hash is computed on ingest "
-        "and stored in the local custody ledger (data/custody_ledger.db). Re-uploading the "
-        "same file later re-hashes it and flags any mismatch as tampering."
-    )
+    st.markdown("### 🔐 Evidence Registration")
+    st.caption("Register files with SHA-256 hashing and verify integrity.")
 
     with st.form("register_evidence_form"):
-        uploaded = st.file_uploader("Evidence file", type=None)
-        investigator = st.text_input("Investigator name", value="")
-        description = st.text_area("Description / notes", value="")
-        submitted = st.form_submit_button("Register evidence")
+        uploaded = st.file_uploader("Upload Evidence File", type=None)
+        investigator = st.text_input("Investigator Name", placeholder="Enter your name...")
+        description = st.text_area("Description", placeholder="Describe the evidence...")
+        submitted = st.form_submit_button("🔒 Register Evidence")
 
         if submitted:
             if uploaded is None:
-                st.warning("Choose a file to upload first.")
+                st.warning("Please select a file.")
             elif not investigator.strip():
-                st.warning("Investigator name is required for the custody record.")
+                st.warning("Investigator name is required.")
             else:
                 data = uploaded.getvalue()
                 record = register_evidence(
@@ -251,11 +826,12 @@ def render_evidence_ledger() -> None:
                     investigator=investigator.strip(),
                     description=description.strip(),
                 )
-                st.success(f"Registered {record.evidence_id} — {record.file_name}")
-                st.code(record.sha256_hash, language=None)
+                st.success(f"✅ Registered: {record.evidence_id}")
+                st.code(record.sha256_hash, language="text")
 
     st.divider()
-    st.subheader("Registered Evidence")
+    
+    st.markdown("### 📋 Registered Evidence")
     evidence = list_evidence()
     if not evidence:
         st.info("No evidence registered yet.")
@@ -263,49 +839,55 @@ def render_evidence_ledger() -> None:
     st.dataframe(pd.DataFrame(evidence), use_container_width=True)
 
     st.divider()
-    st.subheader("Re-verify Evidence Integrity")
-    st.caption("Re-upload a file for an existing evidence ID to check whether its hash still matches the original.")
+    
+    st.markdown("### 🔍 Verify Evidence")
     evidence_ids = [e["evidence_id"] for e in evidence]
+    
     col1, col2 = st.columns(2)
     with col1:
         selected_id = st.selectbox("Evidence ID", evidence_ids)
-        verify_actor = st.text_input("Your name", value="", key="verify_actor")
+        verify_actor = st.text_input("Your Name", key="verify_actor", placeholder="Enter your name...")
     with col2:
-        recheck_file = st.file_uploader("Re-upload file to verify", type=None, key="recheck")
-        verify_remarks = st.text_input("Remarks", value="", key="verify_remarks")
+        recheck_file = st.file_uploader("Re-upload File", type=None, key="recheck")
+        verify_remarks = st.text_input("Remarks", key="verify_remarks", placeholder="Any notes...")
 
-    if st.button("Verify integrity"):
+    if st.button("🔐 Verify Integrity"):
         if recheck_file is None:
-            st.warning("Upload the file to re-verify.")
+            st.warning("Please upload the file.")
         elif not verify_actor.strip():
-            st.warning("Enter your name for the custody log.")
+            st.warning("Please enter your name.")
         else:
             match = verify_and_log_access(
-                selected_id, recheck_file.getvalue(), actor=verify_actor.strip(),
+                selected_id,
+                recheck_file.getvalue(),
+                actor=verify_actor.strip(),
                 remarks=verify_remarks.strip(),
             )
             if match:
-                st.success("Hash matches — evidence integrity confirmed.")
+                st.success("✅ Hash matches — integrity confirmed.")
             else:
-                st.error("HASH MISMATCH — evidence may have been tampered with or corrupted.")
+                st.error("❌ Hash mismatch — tampering detected.")
 
     st.divider()
-    st.subheader("Custody Trail")
-    trail_id = st.selectbox("View custody trail for", evidence_ids, key="trail_select")
+    
+    st.markdown("### 📜 Custody Trail")
+    trail_id = st.selectbox("View Trail For", evidence_ids, key="trail_select")
     trail = get_custody_trail(trail_id)
+    
     if trail:
         trail_df = pd.DataFrame(trail)
-        trail_df["hash_match"] = trail_df["hash_match"].map({1: "OK", 0: "MISMATCH"})
+        trail_df["hash_match"] = trail_df["hash_match"].map({1: "✅ OK", 0: "❌ Mismatch"})
         st.dataframe(trail_df, use_container_width=True)
     else:
-        st.info("No custody events yet for this evidence ID.")
+        st.info("No custody events for this evidence.")
 
-
+# ==================== MODEL EVALUATION ====================
 def render_model_evaluation() -> None:
-    st.subheader("AI Risk Model Evaluation")
+    st.markdown("### 🤖 AI Model Evaluation")
+    
     eval_path = Path(__file__).resolve().parent.parent / "reports" / "model_evaluation.json"
     if not eval_path.exists():
-        st.info("Run `python scripts/03_train_models.py` from the project root to generate model evaluation results.")
+        st.info("Run `python scripts/03_train_models.py` to generate evaluation results.")
         return
 
     with open(eval_path) as f:
@@ -315,85 +897,524 @@ def render_model_evaluation() -> None:
     iso = evaluation["isolation_forest"]
 
     st.warning(
-        "**Finding**: the trained Random Forest scores ROC AUC "
-        f"{rf['roc_auc']:.3f} on held-out data — statistically no better than random "
-        "guessing (0.5). Engineered features show near-zero correlation with the label "
-        "in this dataset, so `Label`/`Anomaly_Type` appear to be assigned independently "
-        "of the logged event fields rather than from a learnable pattern. "
-        "Full writeup: `reports/model_evaluation.md`."
+        "**📊 Note**: Random Forest ROC AUC is "
+        f"{rf['roc_auc']:.3f} — near random guessing. "
+        "Features show minimal correlation with the label. "
+        "See `reports/model_evaluation.md` for details."
     )
 
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("RF Precision", rf["precision"])
-    c2.metric("RF Recall", rf["recall"])
-    c3.metric("RF F1", rf["f1"])
-    c4.metric("RF ROC AUC", rf["roc_auc"])
+    col1, col2, col3, col4 = st.columns(4)
+    col1.metric("RF Precision", f"{rf['precision']:.3f}")
+    col2.metric("RF Recall", f"{rf['recall']:.3f}")
+    col3.metric("RF F1", f"{rf['f1']:.3f}")
+    col4.metric("RF ROC AUC", f"{rf['roc_auc']:.3f}")
 
     st.caption(
-        f"Isolation Forest (unsupervised): precision {iso['precision']}, recall {iso['recall']}, "
-        f"F1 {iso['f1']} — agrees with the Random Forest's predictions only "
-        f"{iso['agreement_with_rf_pct']}% of the time."
+        f"Isolation Forest: Precision {iso['precision']:.3f}, Recall {iso['recall']:.3f}, "
+        f"F1 {iso['f1']:.3f} — {iso['agreement_with_rf_pct']:.1f}% agreement with Random Forest."
     )
 
     fig_dir = Path(__file__).resolve().parent.parent / "reports" / "figures"
     cols = st.columns(3)
-    for col, fname, caption in zip(
+    
+    for col, (fname, title) in zip(
         cols,
-        ["12_confusion_matrix.png", "13_feature_importance.png", "14_roc_curve.png"],
-        ["Confusion matrix", "Feature importance", "ROC curve"],
+        [
+            ("12_confusion_matrix.png", "Confusion Matrix"),
+            ("13_feature_importance.png", "Feature Importance"),
+            ("14_roc_curve.png", "ROC Curve"),
+        ]
     ):
         path = fig_dir / fname
         if path.exists():
-            col.image(str(path), caption=caption, use_container_width=True)
+            col.image(str(path), caption=title, use_container_width=True)
 
     st.info(
-        "Because no model here can be trusted for real risk decisions on this dataset, "
-        "the dashboard's Risk Score/Risk Tier (Overview, Leaderboard, Chain of Custody tabs) "
-        "uses a transparent rule-based scorer (`backend/risk_scoring.py`) instead — every "
-        "score can be explained by which rule fired, which matters for evidence that may "
-        "end up in court."
+        "**💡 Why rule-based scoring?** The dashboard uses a transparent rule-based scorer "
+        "(`backend/risk_scoring.py`) instead of ML models. Every score can be explained — "
+        "critical for evidence that may appear in court."
     )
 
 
+# ==================== 3D VISUALIZATIONS ====================
+def render_3d_risk_visualization(df: pd.DataFrame) -> None:
+    """Interactive 3D scatter plot of risk events"""
+    
+    st.markdown("### 🎯 Risk Visualization")
+    st.caption("Explore suspicious events in 3D space - rotate, zoom, and hover for details")
+    
+    if df.empty:
+        st.info("No events match the current filters.")
+        return
+    
+    # Sample data if too large for performance
+    if len(df) > 5000:
+        df_plot = df.sample(5000, random_state=42)
+    else:
+        df_plot = df
+    
+    # Create 3D scatter plot
+    fig = px.scatter_3d(
+        df_plot,
+        x="Hour",
+        y="Risk_Score",
+        z="User_ID",
+        color="Risk_Tier",
+        color_discrete_map=RISK_TIER_COLORS,
+        hover_data=["Activity_Type", "Action", "Resource_Accessed", "Label", "Timestamp"],
+        title="🧊 Risk Events in 3D Space",
+        template="plotly_dark",
+        opacity=0.7,
+        size="Risk_Score",
+        size_max=8,
+        symbol="Label",
+        symbol_map={"Normal": "circle", "Suspicious": "diamond"},
+    )
+    
+    fig.update_layout(
+        scene=dict(
+            xaxis_title="<b>Hour of Day</b>",
+            yaxis_title="<b>Risk Score</b>",
+            zaxis_title="<b>User ID</b>",
+            xaxis=dict(
+                color="rgba(255,255,255,0.5)",
+                gridcolor="rgba(255,255,255,0.05)",
+                backgroundcolor="rgba(0,0,0,0)",
+            ),
+            yaxis=dict(
+                color="rgba(255,255,255,0.5)",
+                gridcolor="rgba(255,255,255,0.05)",
+                backgroundcolor="rgba(0,0,0,0)",
+            ),
+            zaxis=dict(
+                color="rgba(255,255,255,0.5)",
+                gridcolor="rgba(255,255,255,0.05)",
+                backgroundcolor="rgba(0,0,0,0)",
+            ),
+            camera=dict(
+                eye=dict(x=1.5, y=1.5, z=1.5),
+                center=dict(x=0, y=0, z=0),
+            ),
+        ),
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
+        font=dict(color="rgba(255,255,255,0.6)"),
+        height=550,
+        legend=dict(
+            x=1.05,
+            y=0.5,
+            font=dict(color="rgba(255,255,255,0.6)"),
+            bgcolor="rgba(0,0,0,0.5)",
+        ),
+        margin=dict(l=0, r=0, t=40, b=0),
+    )
+    
+    fig.update_traces(
+        marker=dict(line=dict(width=1, color="rgba(255,255,255,0.1)")),
+        selector=dict(mode="markers")
+    )
+    
+    st.plotly_chart(fig, use_container_width=True)
+    
+    # Add insights
+    with st.expander("📊 3D View Insights"):
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            st.metric(
+                "Peak Risk Hour",
+                f"{df_plot.loc[df_plot['Risk_Score'].idxmax(), 'Hour']}:00" if not df_plot.empty else "N/A"
+            )
+        with col2:
+            high_risk_count = len(df_plot[df_plot['Risk_Score'] > 70])
+            st.metric("High Risk Events (>70)", f"{high_risk_count:,}")
+        with col3:
+            st.metric(
+                "Max Risk Score",
+                f"{df_plot['Risk_Score'].max():.1f}" if not df_plot.empty else "N/A"
+            )
+
+def render_3d_attack_timeline(df: pd.DataFrame) -> None:
+    """3D attack timeline visualization"""
+    
+    st.markdown("### ⏱️Attack Timeline")
+    st.caption("Track suspicious events across time, risk score, and user activity")
+    
+    if df.empty:
+        st.info("No events match the current filters.")
+        return
+    
+    # Sample data if too large
+    if len(df) > 5000:
+        df_plot = df.sample(5000, random_state=42)
+    else:
+        df_plot = df
+    
+    # Prepare data - create day and week features
+    df_plot = df_plot.copy()
+    df_plot['Day'] = df_plot['Date'].dt.day
+    df_plot['Week'] = df_plot['Date'].dt.isocalendar().week
+    df_plot['Is_Suspicious'] = (df_plot['Label'] == 'Suspicious').astype(str)
+    
+    # Create 3D timeline plot
+    fig = px.scatter_3d(
+        df_plot,
+        x='Day',
+        y='Risk_Score',
+        z='Hour',
+        color='Risk_Tier',
+        color_discrete_map=RISK_TIER_COLORS,
+        symbol='Label',
+        symbol_map={'Normal': 'circle', 'Suspicious': 'diamond'},
+        hover_data=['Activity_Type', 'Action', 'User_ID', 'Resource_Accessed', 'Timestamp'],
+        title="📈 Attack Timeline - Suspicious Events Over Time",
+        template="plotly_dark",
+        size='Risk_Score',
+        size_max=8,
+        opacity=0.7,
+    )
+    
+    # Highlight suspicious events
+    fig.update_traces(
+        marker=dict(
+            line=dict(width=1, color="rgba(255,255,255,0.1)")
+        ),
+        selector=dict(mode="markers")
+    )
+    
+    fig.update_layout(
+        scene=dict(
+            xaxis_title="<b>Day of Month</b>",
+            yaxis_title="<b>Risk Score</b>",
+            zaxis_title="<b>Hour of Day</b>",
+            xaxis=dict(
+                color="rgba(255,255,255,0.5)",
+                gridcolor="rgba(255,255,255,0.05)",
+                backgroundcolor="rgba(0,0,0,0)",
+            ),
+            yaxis=dict(
+                color="rgba(255,255,255,0.5)",
+                gridcolor="rgba(255,255,255,0.05)",
+                backgroundcolor="rgba(0,0,0,0)",
+            ),
+            zaxis=dict(
+                color="rgba(255,255,255,0.5)",
+                gridcolor="rgba(255,255,255,0.05)",
+                backgroundcolor="rgba(0,0,0,0)",
+            ),
+            camera=dict(
+                eye=dict(x=1.8, y=1.8, z=1.2),
+                center=dict(x=0, y=0, z=0),
+            ),
+        ),
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
+        font=dict(color="rgba(255,255,255,0.6)"),
+        height=550,
+        legend=dict(
+            x=1.05,
+            y=0.5,
+            font=dict(color="rgba(255,255,255,0.6)"),
+            bgcolor="rgba(0,0,0,0.5)",
+        ),
+        margin=dict(l=0, r=0, t=40, b=0),
+    )
+    
+    st.plotly_chart(fig, use_container_width=True)
+    
+    # Add timeline insights
+    with st.expander("📊 Timeline Insights"):
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            suspicious_count = len(df_plot[df_plot['Label'] == 'Suspicious'])
+            st.metric("Total Suspicious Events", f"{suspicious_count:,}")
+        with col2:
+            if not df_plot.empty:
+                peak_day = df_plot.loc[df_plot['Risk_Score'].idxmax(), 'Day']
+                st.metric("Peak Risk Day", f"Day {peak_day}")
+        with col3:
+            avg_risk = df_plot['Risk_Score'].mean() if not df_plot.empty else 0
+            st.metric("Average Risk Score", f"{avg_risk:.1f}")
+            
+            # ==================== 3D VISUALIZATIONS (WITH UNIQUE KEYS) ====================
+
+def render_3d_risk_visualization_single(df: pd.DataFrame, key_prefix: str = "risk") -> None:
+    """Interactive 3D scatter plot of risk events with unique key"""
+    
+    st.markdown("### 🎯Risk Visualization")
+    st.caption("Explore suspicious events in 3D space - rotate, zoom, and hover for details")
+    
+    if df.empty:
+        st.info("No events match the current filters.")
+        return
+    
+    # Sample data if too large for performance
+    if len(df) > 5000:
+        df_plot = df.sample(5000, random_state=42)
+    else:
+        df_plot = df
+    
+    # Create 3D scatter plot
+    fig = px.scatter_3d(
+        df_plot,
+        x="Hour",
+        y="Risk_Score",
+        z="User_ID",
+        color="Risk_Tier",
+        color_discrete_map=RISK_TIER_COLORS,
+        hover_data=["Activity_Type", "Action", "Resource_Accessed", "Label", "Timestamp"],
+        title="🧊 Risk Events in 3D Space",
+        template="plotly_dark",
+        opacity=0.7,
+        size="Risk_Score",
+        size_max=8,
+        symbol="Label",
+        symbol_map={"Normal": "circle", "Suspicious": "diamond"},
+    )
+    
+    fig.update_layout(
+        scene=dict(
+            xaxis_title="<b>Hour of Day</b>",
+            yaxis_title="<b>Risk Score</b>",
+            zaxis_title="<b>User ID</b>",
+            xaxis=dict(
+                color="rgba(255,255,255,0.5)",
+                gridcolor="rgba(255,255,255,0.05)",
+                backgroundcolor="rgba(0,0,0,0)",
+            ),
+            yaxis=dict(
+                color="rgba(255,255,255,0.5)",
+                gridcolor="rgba(255,255,255,0.05)",
+                backgroundcolor="rgba(0,0,0,0)",
+            ),
+            zaxis=dict(
+                color="rgba(255,255,255,0.5)",
+                gridcolor="rgba(255,255,255,0.05)",
+                backgroundcolor="rgba(0,0,0,0)",
+            ),
+            camera=dict(
+                eye=dict(x=1.5, y=1.5, z=1.5),
+                center=dict(x=0, y=0, z=0),
+            ),
+        ),
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
+        font=dict(color="rgba(255,255,255,0.6)"),
+        height=550,
+        legend=dict(
+            x=1.05,
+            y=0.5,
+            font=dict(color="rgba(255,255,255,0.6)"),
+            bgcolor="rgba(0,0,0,0.5)",
+        ),
+        margin=dict(l=0, r=0, t=40, b=0),
+    )
+    
+    fig.update_traces(
+        marker=dict(line=dict(width=1, color="rgba(255,255,255,0.1)")),
+        selector=dict(mode="markers")
+    )
+    
+    # ✅ ADD UNIQUE KEY HERE
+    st.plotly_chart(fig, use_container_width=True, key=f"{key_prefix}_risk_3d")
+    
+    # Add insights
+    with st.expander("📊 3D View Insights"):
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            st.metric(
+                "Peak Risk Hour",
+                f"{df_plot.loc[df_plot['Risk_Score'].idxmax(), 'Hour']}:00" if not df_plot.empty else "N/A"
+            )
+        with col2:
+            high_risk_count = len(df_plot[df_plot['Risk_Score'] > 70])
+            st.metric("High Risk Events (>70)", f"{high_risk_count:,}")
+        with col3:
+            st.metric(
+                "Max Risk Score",
+                f"{df_plot['Risk_Score'].max():.1f}" if not df_plot.empty else "N/A"
+            )
+
+
+def render_3d_attack_timeline_single(df: pd.DataFrame, key_prefix: str = "attack") -> None:
+    """3D attack timeline visualization with unique key"""
+    
+    st.markdown("### ⏱️Attack Timeline")
+    st.caption("Track suspicious events across time, risk score, and user activity")
+    
+    if df.empty:
+        st.info("No events match the current filters.")
+        return
+    
+    # Sample data if too large
+    if len(df) > 5000:
+        df_plot = df.sample(5000, random_state=42)
+    else:
+        df_plot = df
+    
+    # Prepare data - create day and week features
+    df_plot = df_plot.copy()
+    df_plot['Day'] = df_plot['Date'].dt.day
+    df_plot['Week'] = df_plot['Date'].dt.isocalendar().week
+    df_plot['Is_Suspicious'] = (df_plot['Label'] == 'Suspicious').astype(str)
+    
+    # Create 3D timeline plot
+    fig = px.scatter_3d(
+        df_plot,
+        x='Day',
+        y='Risk_Score',
+        z='Hour',
+        color='Risk_Tier',
+        color_discrete_map=RISK_TIER_COLORS,
+        symbol='Label',
+        symbol_map={'Normal': 'circle', 'Suspicious': 'diamond'},
+        hover_data=['Activity_Type', 'Action', 'User_ID', 'Resource_Accessed', 'Timestamp'],
+        title="📈 Attack Timeline - Suspicious Events Over Time",
+        template="plotly_dark",
+        size='Risk_Score',
+        size_max=8,
+        opacity=0.7,
+    )
+    
+    fig.update_traces(
+        marker=dict(
+            line=dict(width=1, color="rgba(255,255,255,0.1)")
+        ),
+        selector=dict(mode="markers")
+    )
+    
+    fig.update_layout(
+        scene=dict(
+            xaxis_title="<b>Day of Month</b>",
+            yaxis_title="<b>Risk Score</b>",
+            zaxis_title="<b>Hour of Day</b>",
+            xaxis=dict(
+                color="rgba(255,255,255,0.5)",
+                gridcolor="rgba(255,255,255,0.05)",
+                backgroundcolor="rgba(0,0,0,0)",
+            ),
+            yaxis=dict(
+                color="rgba(255,255,255,0.5)",
+                gridcolor="rgba(255,255,255,0.05)",
+                backgroundcolor="rgba(0,0,0,0)",
+            ),
+            zaxis=dict(
+                color="rgba(255,255,255,0.5)",
+                gridcolor="rgba(255,255,255,0.05)",
+                backgroundcolor="rgba(0,0,0,0)",
+            ),
+            camera=dict(
+                eye=dict(x=1.8, y=1.8, z=1.2),
+                center=dict(x=0, y=0, z=0),
+            ),
+        ),
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
+        font=dict(color="rgba(255,255,255,0.6)"),
+        height=550,
+        legend=dict(
+            x=1.05,
+            y=0.5,
+            font=dict(color="rgba(255,255,255,0.6)"),
+            bgcolor="rgba(0,0,0,0.5)",
+        ),
+        margin=dict(l=0, r=0, t=40, b=0),
+    )
+    
+    # ✅ ADD UNIQUE KEY HERE
+    st.plotly_chart(fig, use_container_width=True, key=f"{key_prefix}_attack_3d")
+    
+    # Add timeline insights
+    with st.expander("📊 Timeline Insights"):
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            suspicious_count = len(df_plot[df_plot['Label'] == 'Suspicious'])
+            st.metric("Total Suspicious Events", f"{suspicious_count:,}")
+        with col2:
+            if not df_plot.empty:
+                peak_day = df_plot.loc[df_plot['Risk_Score'].idxmax(), 'Day']
+                st.metric("Peak Risk Day", f"Day {peak_day}")
+        with col3:
+            avg_risk = df_plot['Risk_Score'].mean() if not df_plot.empty else 0
+            st.metric("Average Risk Score", f"{avg_risk:.1f}")
+
+def render_3d_combined_view(df: pd.DataFrame) -> None:
+    """Combined 3D view with both visualizations side by side"""
+    
+    st.markdown("### 🧊 3D Forensic Analysis")
+    st.caption("Comprehensive 3D view of evidence patterns and attack timelines")
+    
+    if df.empty:
+        st.info("No events match the current filters.")
+        return
+    
+    # Tabs within 3D view - Each tab gets its own function call
+    tab1, tab2 = st.tabs([
+        "🎯 Risk Map",
+        "⏱️ Attack Timeline"
+    ])
+    
+    with tab1:
+        render_3d_risk_visualization_single(df, key_prefix="risk_tab1")
+    
+    with tab2:
+        render_3d_attack_timeline_single(df, key_prefix="attack_tab2")
+    
+            
+# ==================== MAIN ====================
 def main() -> None:
-    st.title("ForensiChain AI")
-    st.caption("Digital Evidence Chain of Custody Management System — activity log dashboard")
+    st.markdown("""
+    <div class="main-header">
+        <span class="title">⚡ SherLog</span>
+        <span class="badge">FORENSIC v1.0</span>
+    </div>
+    <div class="main-subtitle">Digital Evidence Chain of Custody Management System</div>
+    """, unsafe_allow_html=True)
 
     if not DATA_PATH.exists():
         st.error(
-            f"Processed dataset not found at {DATA_PATH}. "
-            "Run `python scripts/01_data_cleaning.py` from the project root first."
+            f"Dataset not found at {DATA_PATH}. "
+            "Run `python scripts/01_data_cleaning.py` first."
         )
         st.stop()
 
     df = load_data()
     filtered = render_sidebar_filters(df)
 
-    (tab_overview, tab_leaderboard, tab_coc, tab_investigate,
-     tab_evidence, tab_model) = st.tabs(
-        ["Overview", "Risk Leaderboard", "Chain of Custody Log", "Investigate User",
-         "Evidence & Hashing", "AI Model Evaluation"]
-    )
+    tabs = st.tabs([
+        "📊 Overview",
+        "🏆 Leaderboard",
+        "📜 Custody",
+        "🔎 Investigate",
+        "🔐 Evidence",
+        "🤖 AI",
+        "🧊 3D View"
+    ])
 
-    with tab_overview:
+    with tabs[0]:
+        filtered = render_main_search(filtered)  # ← ADD THIS LINE
+        
+        st.markdown("---")
         render_overview(filtered)
         render_charts(filtered)
 
-    with tab_leaderboard:
+
+    with tabs[1]:
         render_risk_leaderboard(filtered)
 
-    with tab_coc:
+    with tabs[2]:
         render_chain_of_custody(filtered)
 
-    with tab_evidence:
-        render_evidence_ledger()
-
-    with tab_model:
-        render_model_evaluation()
-
-    with tab_investigate:
+    with tabs[3]:
         render_event_lookup(filtered)
 
+    with tabs[4]:
+        render_evidence_ledger()
+
+    with tabs[5]:
+        render_model_evaluation()
+        
+    with tabs[6]:  # 3D View tab
+         render_3d_combined_view(filtered)
 
 if __name__ == "__main__":
     main()

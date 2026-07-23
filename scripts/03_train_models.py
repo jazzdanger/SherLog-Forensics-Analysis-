@@ -121,7 +121,10 @@ def plot_feature_importance(clf, feature_names, path: Path) -> None:
 
 def plot_roc_curve(y_test, y_proba, path: Path) -> None:
     fig, ax = plt.subplots(figsize=(5.5, 5.5))
-    RocCurveDisplay.from_predictions(y_test, y_proba, ax=ax, color=RED)
+    # NEW CODE
+    RocCurveDisplay.from_predictions(y_test, y_proba, ax=ax)
+    ax.plot([0, 1], [0, 1], 'k--', label='Random')
+    ax.legend() 
     ax.plot([0, 1], [0, 1], linestyle="--", color="#898781", linewidth=1)
     ax.set_title("Random Forest — ROC Curve", loc="left")
     plt.tight_layout()
