@@ -17,10 +17,41 @@ IN_PATH = "data/processed/cybercrime_forensic_dataset_clean.csv"
 OUT_PATH = "data/processed/cybercrime_forensic_dataset_features.csv"
 
 SENSITIVE_PATH_KEYWORDS = ("secret", "confidential", "password", "backup")
+HIGH_RISK_ACTIVITIES = {"USB_Insert", "Remote_Login", "File_Deletion"}
+COMMON_EXTENSIONS = {"docx", "doc", "pdf", "csv", "txt", "xls", "xlsx", "log", "json", "xml"}
 
 
 def load_clean(path: str = IN_PATH) -> pd.DataFrame:
     return pd.read_csv(path, parse_dates=["Timestamp"])
+
+
+def _get_path_level1(resource: str) -> str:
+    resource = str(resource or "").strip("/")
+    if not resource:
+        return "unknown"
+    return resource.split("/")[0].lower()
+
+
+def _get_extension(resource: str) -> str:
+    resource = str(resource or "")
+    name = resource.split("/")[-1]
+    if "." in name:
+        ext = name.rsplit(".", 1)[1].lower()
+        return ext if ext in COMMON_EXTENSIONS else "other"
+    return "none"
+
+
+def _get_ip_prefix(ip: str) -> str:
+    ip = str(ip or "")
+    if ip.startswith("10."):
+        return "Internal_10"
+    elif ip.startswith("172."):
+        return "Internal_172"
+    elif ip.startswith("192.168."):
+        return "Internal_192"
+    elif ip:
+        return "External"
+    return "unknown"
 
 
 def engineer_features(df: pd.DataFrame) -> pd.DataFrame:
@@ -35,25 +66,68 @@ def engineer_features(df: pd.DataFrame) -> pd.DataFrame:
     df["Is_Sensitive_Resource"] = resource_lower.str.contains(
         "|".join(SENSITIVE_PATH_KEYWORDS)
     ).astype(int)
+    df["Is_High_Risk_Activity"] = df["Activity_Type"].isin(HIGH_RISK_ACTIVITIES).astype(int)
 
-    # One-hot encode Activity_Type (small, fixed cardinality)
-    activity_dummies = pd.get_dummies(df["Activity_Type"], prefix="Activity")
-    df = pd.concat([df, activity_dummies.astype(int)], axis=1)
+    df["Hour_Sin"] = np.sin(2 * np.pi * df["Hour"] / 24)
+    df["Hour_Cos"] = np.cos(2 * np.pi * df["Hour"] / 24)
 
-    # Per-user rolling stats computed causally (expanding window, shifted by
-    # one so a user's Nth event only sees events 1..N-1, not itself)
-    df["User_Prior_Event_Count"] = df.groupby("User_ID").cumcount()
-    prior_suspicious = (
-        df.assign(_is_susp=(df["Label"] == "Suspicious").astype(int))
-        .groupby("User_ID")["_is_susp"]
-        .apply(lambda s: s.shift().expanding().sum())
-        .reset_index(level=0, drop=True)
+    df["Resource_Level1"] = df["Resource_Accessed"].apply(_get_path_level1)
+    df["Resource_Extension"] = df["Resource_Accessed"].apply(_get_extension)
+    df["IP_Prefix"] = df["IP_Address"].apply(_get_ip_prefix)
+
+    df["Time_Since_Last_Event_Sec"] = (
+        df.groupby("User_ID")["Timestamp"]
+        .diff()
+        .dt.total_seconds()
+        .fillna(0)
     )
-    df["User_Prior_Suspicious_Count"] = prior_suspicious.fillna(0)
-    df["User_Prior_Suspicious_Rate"] = (
-        df["User_Prior_Suspicious_Count"] / df["User_Prior_Event_Count"].replace(0, np.nan)
+
+    dummies = pd.get_dummies(
+        df[
+            ["Activity_Type", "Action", "DayOfWeek", "Resource_Level1", "Resource_Extension", "IP_Prefix"]
+        ],
+        prefix=["Activity", "Action", "Day", "ResRoot", "ResExt", "IP"],
+        dtype=int,
+    )
+    df = pd.concat([df, dummies], axis=1)
+
+    df["User_Prior_Event_Count"] = df.groupby("User_ID").cumcount()
+    df["User_Prior_Login_Attempts_Mean"] = df.groupby("User_ID")["Login_Attempts"].transform(
+        lambda s: s.shift().expanding().mean()
+    ).fillna(0)
+    df["User_Prior_File_Size_Mean"] = df.groupby("User_ID")["File_Size"].transform(
+        lambda s: s.shift().expanding().mean()
+    ).fillna(0)
+    df["User_Prior_Off_Hours_Rate"] = df.groupby("User_ID")["Is_Off_Hours"].transform(
+        lambda s: s.shift().expanding().mean()
+    ).fillna(0)
+    df["User_Prior_Failed_Action_Rate"] = df.groupby("User_ID")["Is_Failed_Action"].transform(
+        lambda s: s.shift().expanding().mean()
+    ).fillna(0)
+    df["User_Prior_Sensitive_Resource_Rate"] = df.groupby("User_ID")["Is_Sensitive_Resource"].transform(
+        lambda s: s.shift().expanding().mean()
+    ).fillna(0)
+    df["User_Prior_High_Risk_Activity_Rate"] = df.groupby("User_ID")["Is_High_Risk_Activity"].transform(
+        lambda s: s.shift().expanding().mean()
     ).fillna(0)
 
+    def _prior_nunique(series: pd.Series) -> pd.Series:
+        seen = set()
+        counts = []
+        for item in series.shift():
+            if pd.isna(item):
+                counts.append(len(seen))
+            else:
+                seen.add(item)
+                counts.append(len(seen))
+        return pd.Series(counts, index=series.index)
+
+    df["User_Prior_Unique_IP_Count"] = (
+        df.groupby("User_ID")["IP_Address"].apply(_prior_nunique).reset_index(level=0, drop=True).astype(int)
+    )
+    df["User_Prior_Distinct_Activity_Count"] = (
+        df.groupby("User_ID")["Activity_Type"].apply(_prior_nunique).reset_index(level=0, drop=True).astype(int)
+    )
     df["Label_Binary"] = (df["Label"] == "Suspicious").astype(int)
 
     return df

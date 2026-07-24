@@ -713,6 +713,52 @@ def render_charts(df: pd.DataFrame) -> None:
         )
         st.plotly_chart(fig, use_container_width=True)
 
+    st.markdown("---")
+    st.markdown("### 🗺️ Advanced Analytics")
+    col5, col6 = st.columns(2)
+    
+    with col5:
+        fig_sun = px.sunburst(
+            df, 
+            path=["Risk_Tier", "Activity_Type", "Action"],
+            color="Risk_Tier",
+            color_discrete_map=RISK_TIER_COLORS,
+            title="Threat Drill-down (Risk → Activity → Action)",
+            template="plotly_dark"
+        )
+        fig_sun.update_layout(
+            plot_bgcolor="rgba(255,255,255,0.02)",
+            paper_bgcolor="rgba(255,255,255,0)",
+            font=dict(color="rgba(255,255,255,0.6)"),
+            height=400,
+        )
+        st.plotly_chart(fig_sun, use_container_width=True)
+        
+    with col6:
+        if not df.empty:
+            heatmap_data = df.groupby(["DayOfWeek", "Hour"])["Risk_Score"].mean().reset_index()
+            day_order = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+            
+            fig_heat = px.density_heatmap(
+                heatmap_data, 
+                x="Hour", 
+                y="DayOfWeek", 
+                z="Risk_Score", 
+                histfunc="avg",
+                category_orders={"DayOfWeek": day_order},
+                color_continuous_scale="Inferno",
+                title="Average Risk by Day & Hour",
+                template="plotly_dark"
+            )
+            fig_heat.update_layout(
+                plot_bgcolor="rgba(255,255,255,0.02)",
+                paper_bgcolor="rgba(255,255,255,0)",
+                font=dict(color="rgba(255,255,255,0.6)"),
+                height=400,
+                coloraxis_showscale=False
+            )
+            st.plotly_chart(fig_heat, use_container_width=True)
+
 # ==================== RISK LEADERBOARD ====================
 def render_risk_leaderboard(df: pd.DataFrame) -> None:
     st.markdown("### 🏆 User Risk Leaderboard")
@@ -882,59 +928,82 @@ def render_evidence_ledger() -> None:
         st.info("No custody events for this evidence.")
 
 # ==================== MODEL EVALUATION ====================
-def render_model_evaluation() -> None:
-    st.markdown("### 🤖 AI Model Evaluation")
-    
-    eval_path = Path(__file__).resolve().parent.parent / "reports" / "model_evaluation.json"
-    if not eval_path.exists():
-        st.info("Run `python scripts/03_train_models.py` to generate evaluation results.")
+def render_image_with_fallback(col, path: Path, title: str) -> None:
+    """Render an image or show a safe fallback message if Streamlit cannot display it."""
+    if not path.exists():
+        col.info(f"{title} image is not available yet.")
         return
 
-    with open(eval_path) as f:
-        evaluation = json.load(f)
+    try:
+        col.image(str(path), caption=title)
+    except Exception as exc:
+        col.warning(f"Unable to render {title}: {exc}")
+        col.caption(f"Saved at {path}")
 
-    rf = evaluation["random_forest"]
-    iso = evaluation["isolation_forest"]
 
-    st.warning(
-        "**📊 Note**: Random Forest ROC AUC is "
-        f"{rf['roc_auc']:.3f} — near random guessing. "
-        "Features show minimal correlation with the label. "
-        "See `reports/model_evaluation.md` for details."
-    )
-
-    col1, col2, col3, col4 = st.columns(4)
-    col1.metric("RF Precision", f"{rf['precision']:.3f}")
-    col2.metric("RF Recall", f"{rf['recall']:.3f}")
-    col3.metric("RF F1", f"{rf['f1']:.3f}")
-    col4.metric("RF ROC AUC", f"{rf['roc_auc']:.3f}")
-
-    st.caption(
-        f"Isolation Forest: Precision {iso['precision']:.3f}, Recall {iso['recall']:.3f}, "
-        f"F1 {iso['f1']:.3f} — {iso['agreement_with_rf_pct']:.1f}% agreement with Random Forest."
-    )
-
-    fig_dir = Path(__file__).resolve().parent.parent / "reports" / "figures"
-    cols = st.columns(3)
+def render_model_evaluation(df: pd.DataFrame) -> None:
+    st.markdown("### 🤖 AI Threat Engine")
     
-    for col, (fname, title) in zip(
-        cols,
-        [
-            ("12_confusion_matrix.png", "Confusion Matrix"),
-            ("13_feature_importance.png", "Feature Importance"),
-            ("14_roc_curve.png", "ROC Curve"),
-        ]
-    ):
-        path = fig_dir / fname
-        if path.exists():
-            col.image(str(path), caption=title, use_container_width=True)
+    report_path = Path(__file__).resolve().parent.parent / "reports" / "threat_report.csv"
+    if not report_path.exists():
+        st.info("Run `python scripts/03_train_models.py` to generate the AI threat report.")
+        return
 
-    st.info(
-        "**💡 Why rule-based scoring?** The dashboard uses a transparent rule-based scorer "
-        "(`backend/risk_scoring.py`) instead of ML models. Every score can be explained — "
-        "critical for evidence that may appear in court."
+    threats = pd.read_csv(report_path)
+
+    st.success(
+        "**⚡ Active Engine**: The dashboard is powered by an unsupervised Isolation Forest model. "
+        "It dynamically scores all events to find statistical outliers in user behavior, completely replacing the old rule-based system."
     )
 
+    col1, col2 = st.columns(2)
+    col1.metric("Total Flagged Anomalies", f"{len(threats):,}")
+    
+    max_anomaly = threats["Anomaly_Score"].min() if not threats.empty else 0
+    col2.metric("Most Extreme Anomaly Score", f"{max_anomaly:.3f}")
+
+    st.markdown("#### Anomaly Score Distribution")
+    st.caption("Lower scores indicate a higher probability of the event being an anomaly.")
+    
+    fig_dir = Path(__file__).resolve().parent.parent / "reports" / "figures"
+    path = fig_dir / "15_anomaly_scores.png"
+    
+    if path.exists():
+        st.image(str(path), caption="Isolation Forest Anomaly Scores")
+    else:
+        st.warning("Anomaly score distribution chart not found.")
+
+    st.markdown("---")
+    st.markdown("#### AI Threat Profile (Radar)")
+    st.caption("Comparing the average behavior of Anomalous vs Normal events.")
+    
+    radar_cols = ["Login_Attempts", "File_Size", "Hour"]
+    if not df.empty and set(radar_cols).issubset(df.columns):
+        df_radar = df.copy()
+        for col in radar_cols:
+            max_val = df_radar[col].max()
+            if max_val > 0:
+                df_radar[col] = df_radar[col] / max_val
+                
+        profile = df_radar.groupby("Label")[radar_cols].mean().reset_index()
+        profile_melt = profile.melt(id_vars=["Label"], var_name="Feature", value_name="Avg Score")
+        
+        fig_radar = px.line_polar(
+            profile_melt, 
+            r="Avg Score", 
+            theta="Feature", 
+            color="Label",
+            line_close=True,
+            color_discrete_map={"Normal": "#00d2ff", "Suspicious": "#ff0055"},
+            template="plotly_dark",
+        )
+        fig_radar.update_layout(
+            plot_bgcolor="rgba(255,255,255,0.02)",
+            paper_bgcolor="rgba(255,255,255,0)",
+            font=dict(color="rgba(255,255,255,0.6)"),
+            height=400,
+        )
+        st.plotly_chart(fig_radar, use_container_width=True)
 
 # ==================== 3D VISUALIZATIONS ====================
 def render_3d_risk_visualization(df: pd.DataFrame) -> None:
@@ -1411,7 +1480,7 @@ def main() -> None:
         render_evidence_ledger()
 
     with tabs[5]:
-        render_model_evaluation()
+        render_model_evaluation(filtered)
         
     with tabs[6]:  # 3D View tab
          render_3d_combined_view(filtered)

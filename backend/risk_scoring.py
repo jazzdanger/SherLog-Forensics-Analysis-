@@ -1,16 +1,18 @@
 """
-Lightweight, explainable risk scoring for evidence/activity log events.
+AI-Driven Risk Scoring for evidence/activity log events.
 
-This is a rule-based scorer (not a trained model) that turns each event's
-own fields into a 0-100 risk score plus a risk tier. It's intended as the
-first pass of the ForensiChain AI risk engine — transparent and auditable,
-which matters for evidence that may end up in court.
+Replaces the old rule-based engine with live predictions from the 
+unsupervised Isolation Forest model. 
 """
 
-import pandas as pd
+import json
+import sys
+import importlib.util
+from pathlib import Path
 
-HIGH_RISK_ACTIVITIES = {"USB_Insert", "Remote_Login", "File_Deletion"}
-SENSITIVE_PATH_KEYWORDS = ("secret", "confidential", "password", "backup")
+import joblib
+import numpy as np
+import pandas as pd
 
 RISK_BANDS = [
     (0, 25, "Low"),
@@ -19,43 +21,61 @@ RISK_BANDS = [
     (75, 101, "Critical"),
 ]
 
-
 def _band(score: float) -> str:
     for low, high, name in RISK_BANDS:
         if low <= score < high:
             return name
     return "Critical"
 
+# Dynamically import feature_engineering so we can use it to build features for inference
+FEAT_ENG_PATH = Path(__file__).resolve().parent.parent / "scripts" / "02_feature_engineering.py"
+spec = importlib.util.spec_from_file_location("feat_eng", FEAT_ENG_PATH)
+feat_eng = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(feat_eng)
+engineer_features = feat_eng.engineer_features
 
 def score_events(df: pd.DataFrame) -> pd.DataFrame:
-    """Return df with an added Risk_Score (0-100) and Risk_Tier column."""
+    """Return df with an AI-generated Risk_Score (0-100), Risk_Tier, and overwritten Label."""
     df = df.copy()
-    score = pd.Series(0.0, index=df.index)
 
-    # Anomaly already flagged
-    score += (df["Anomaly_Type"] != "No_Anomaly").astype(float) * 40
-
-    # Off-hours activity (22:00-05:59)
-    score += df["Hour"].apply(lambda h: 15 if (h >= 22 or h < 6) else 0)
-
-    # High-risk activity type
-    score += df["Activity_Type"].isin(HIGH_RISK_ACTIVITIES).astype(float) * 15
-
-    # Elevated login attempts
-    score += (df["Login_Attempts"] >= 7).astype(float) * 20
-
-    # Sensitive resource path
-    resource_lower = df["Resource_Accessed"].astype(str).str.lower()
-    score += resource_lower.str.contains("|".join(SENSITIVE_PATH_KEYWORDS)).astype(float) * 10
-
-    # Failed action
-    score += (df["Action"] == "Failed").astype(float) * 10
-
-    score = score.clip(upper=100)
-    df["Risk_Score"] = score.round(1)
+    # 1. Feature Engineering
+    features_df = engineer_features(df)
+    
+    # 2. Load Model and Feature Columns
+    models_dir = Path(__file__).resolve().parent / "models"
+    model = joblib.load(models_dir / "isolation_forest.joblib")
+    with open(models_dir / "feature_columns.json", "r") as f:
+        cols = json.load(f)
+        
+    # Ensure missing columns are filled with 0 (e.g. unseen IPs or days)
+    for col in cols:
+        if col not in features_df.columns:
+            features_df[col] = 0
+            
+    X = features_df[cols]
+    
+    # 3. Predict Anomaly Scores (Lower is more anomalous)
+    scores = model.decision_function(X)
+    is_anomaly = model.predict(X) == -1
+    
+    # 4. Scale to 0-100 Risk Score
+    min_score = scores.min()
+    max_score = scores.max()
+    
+    if max_score == min_score:
+        normalized = np.zeros_like(scores)
+    else:
+        normalized = (max_score - scores) / (max_score - min_score)
+        
+    risk_score = normalized * 100
+    
+    df["Risk_Score"] = risk_score.round(1)
     df["Risk_Tier"] = df["Risk_Score"].apply(_band)
+    
+    # 5. Overwrite Dashboard Label
+    df["Label"] = np.where(is_anomaly, "Suspicious", "Normal")
+    
     return df
-
 
 def user_risk_summary(scored_df: pd.DataFrame) -> pd.DataFrame:
     """Aggregate per-user risk: mean/max score, event count, suspicious count."""
