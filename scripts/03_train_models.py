@@ -64,7 +64,7 @@ def main() -> None:
     X = numeric_df[feature_columns]
 
     # Train unsupervised model on the entire dataset
-    contamination = 0.05 # Assume 5% of events are anomalies
+    contamination = 0.17 # Assume 5% of events are anomalies
     iso_model = train_isolation_forest(X, contamination=contamination)
 
     # Predict anomalies
